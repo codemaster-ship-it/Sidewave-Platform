@@ -1,4 +1,7 @@
 import { canPlay, creditPacks, eligible, features, plans, tracks } from './content.js';
+import React from 'https://esm.sh/react@18';
+import { createRoot } from 'https://esm.sh/react-dom@18.2.0/client';
+import { Tldraw, exportToBlob } from 'https://esm.sh/tldraw@2.4.6';
 
 const icons = {
   logo: '<path d="M22 18c0 2.2-1.8 4-4 4H6c-2.2 0-4-1.8-4-4V14c0-1.1.9-2 2-2h2c.6 0 1-.4 1-1V7c0-2.2 1.8-4 4-4s4 1.8 4 4v1c0 .6.4 1 1 1h8c2.2 0 4 1.8 4 4v4z"/><path d="M8 20v-6M11 20v-9M14 20v-4M17 20v-8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
@@ -22,7 +25,8 @@ const icons = {
   volume: '<path d="M4 10v4h4l5 4V6l-5 4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/>',
   mute: '<path d="M4 10v4h4l5 4V6l-5 4zm12 0 4 4m0-4-4 4"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
-  wave: '<path d="M4 11v2m4-6v10m4-13v16m4-11v6m4-4v2"/>'
+  wave: '<path d="M4 11v2m4-6v10m4-13v16m4-11v6m4-4v2"/>',
+  draw: '<path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="14" cy="14" r="2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
 };
 
 const icon = id => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[id] + '</svg>';
@@ -35,14 +39,25 @@ const toast = document.querySelector('#toast');
 const price = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100);
 const dateLabel = input => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(input));
 const clock = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+const coverFor = track => state.covers[track.id] || '/media/' + track.artwork + '.jpg';
+const trackById = id => tracks.find(item => item.id === id);
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
 const names = { home: 'Home', community: 'Stream', photos: 'Moments', music: 'Tracks', account: 'Settings', billing: 'Go Pro', member: 'Profile', search: 'Search' };
 const userRoute = username => 'member/' + esc(username);
 
-const state = { account: null, payments: false, connecting: true, failure: '', data: null, error: '', current: null, search: '' };
+const state = { account: null, payments: false, connecting: true, failure: '', data: null, error: '', current: null, search: '', covers: {}, coverSnapshots: {} };
 let epoch = 0;
 let busy = false;
 let hideToast;
 let checkoutAttempt;
+let coverEditor = null;
 const currentRoute = () => location.hash.slice(1) || 'home';
 const page = () => currentRoute().split('/')[0];
 
@@ -183,10 +198,11 @@ function trackRow(track, compact = false) {
   const access = canPlay(state.account, track);
   const label = access ? 'Play ' + track.title : 'Play ' + track.title + ' preview';
   return `<div class="track${compact ? ' compact-track' : ''}">
-    <img src="/media/${track.artwork}.jpg" alt="" loading="lazy"><div><strong>${track.title}</strong><small>${track.artist}${compact ? '' : ' · ' + track.album}</small></div>
+    <img src="${coverFor(track)}" alt="" loading="lazy"><div><strong>${track.title}</strong><small>${track.artist}${compact ? '' : ' · ' + track.album}</small></div>
     ${compact ? '' : '<span class="track-length">' + (access ? clock(track.length) : '0:12 preview') + '</span>'}
     ${!access && !compact ? button('Unlock · ' + track.credits + ' credits', 'unlock/' + track.id, 'secondary credit-button') : ''}
     ${button(icon('play'), 'play/' + track.id, 'icon track-play', '', 'aria-label="' + label + '"')}
+    ${state.account ? button(icon('draw'), 'cover/' + track.id, 'icon quiet', '', 'aria-label="Draw cover for ' + esc(track.title) + '"') : ''}
   </div>`;
 }
 
@@ -298,6 +314,21 @@ function modal(title, body) {
   if (!dialog.open) dialog.showModal();
 }
 
+function openCoverEditor(track) {
+  const snapshot = state.coverSnapshots[track.id] ?? null;
+  dialog.innerHTML = '<div class="dialog-title"><h2 id="dialog-title">Draw cover for ' + esc(track.title) + '</h2>' + button(icon('close'), 'close', 'icon quiet', '', 'aria-label="Close editor"') + '</div><div id="cover-editor" style="height:560px;width:100%;border:1px solid var(--line);border-radius:9px;background:#fff;"></div><div class="form-end" style="margin-top:8px;"><p class="muted" style="margin:0 0 8px;">Use the tools to draw your album cover, then save it.</p>' + button('Save cover', 'cover-save/' + track.id, 'primary') + button('Cancel', 'close', 'secondary') + '</div>';
+  if (!dialog.open) dialog.showModal();
+  const container = document.querySelector('#cover-editor');
+  if (coverEditor) coverEditor.root.unmount();
+  coverEditor = { track, root: createRoot(container), editor: null };
+  coverEditor.root.render(React.createElement(Tldraw, {
+    onMount: editor => {
+      coverEditor.editor = editor;
+      if (snapshot) editor.loadSnapshot(snapshot);
+    }
+  }));
+}
+
 function auth(mode = 'login') {
   const create = mode === 'signup';
   modal(create ? 'Create your account' : 'Welcome back', `<form class="stack" data-form="${mode}">
@@ -313,13 +344,14 @@ function drawPlayer() {
   const { track, full } = state.current;
   player.hidden = false;
   document.body.classList.add('has-player');
-  player.innerHTML = `<div class="now-playing"><img src="/media/${track.artwork}.jpg" alt=""><div><strong>${track.title}</strong><small>${track.artist}${full ? '' : ' · Preview'}</small></div></div>
+  player.innerHTML = `<div class="now-playing"><img src="${coverFor(track)}" alt=""><div><strong>${track.title}</strong><small>${track.artist}${full ? '' : ' · Preview'}</small></div></div>
   <div class="player-middle"><div class="player-buttons">
     ${button(icon('previous'), 'previous', 'icon quiet', '', 'aria-label="Previous track"')}
     ${button(icon(audio.paused ? 'play' : 'pause'), 'toggle-audio', 'icon primary', '', 'aria-label="' + (audio.paused ? 'Play' : 'Pause') + '"')}
     ${button(icon('next'), 'next', 'icon quiet', '', 'aria-label="Next track"')}
   </div><div class="seek"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Playback position"><span id="duration">0:00</span></div></div>
   <div class="player-right">${button(icon(audio.muted ? 'mute' : 'volume'), 'mute', 'icon quiet', '', 'aria-label="' + (audio.muted ? 'Unmute' : 'Mute') + '"')}
+  ${state.account ? button(icon('draw'), 'cover/' + track.id, 'icon quiet', '', 'aria-label="Draw cover for ' + esc(track.title) + '"') : ''}
   ${button(icon('close'), 'stop', 'icon quiet', '', 'aria-label="Close player"')}</div>`;
   progressAudio();
 }
@@ -371,6 +403,7 @@ async function action(name) {
   if (key === 'sync-account') { ({ account: state.account } = await api('session')); return refresh(); }
   if (key === 'login' || key === 'signup') return auth(key);
   if (key === 'play') return play(id);
+  if (key === 'cover') return openCoverEditor(trackById(id));
   if (key === 'toggle-audio') return audio.paused ? audio.play() : audio.pause();
   if (key === 'mute') { audio.muted = !audio.muted; return drawPlayer(); }
   if (key === 'stop') { audio.pause(); audio.removeAttribute('src'); audio.load(); state.current = null; return drawPlayer(); }
@@ -415,6 +448,24 @@ async function action(name) {
     ({ account: state.account } = await api('unlock', { id }));
     dialog.close();
     flash('Track unlocked.');
+  }
+  if (key === 'cover-save') {
+    if (!coverEditor || !coverEditor.editor) return flash('Editor not ready.');
+    const track = trackById(id);
+    if (!track) return dialog.close();
+    try {
+      const blob = await exportToBlob({ editor: coverEditor.editor, format: 'png' });
+      const dataUrl = await blobToDataUrl(blob);
+      state.covers[track.id] = dataUrl;
+      state.coverSnapshots[track.id] = coverEditor.editor.getSnapshot();
+    } catch (error) {
+      return flash(error.message || 'Could not save cover.');
+    }
+    coverEditor.root.unmount();
+    coverEditor = null;
+    dialog.close();
+    flash('Cover saved.');
+    return render();
   }
   if (key === 'checkout' || key === 'portal') {
     if (key === 'checkout' && checkoutAttempt?.id !== id) checkoutAttempt = { id, requestId: crypto.randomUUID() };

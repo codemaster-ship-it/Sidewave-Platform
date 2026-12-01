@@ -15,8 +15,8 @@ const placeholderHash = randomBytes(64);
 const sessionLife = 7 * 86400;
 const usernamePattern = /^[a-z0-9][a-z0-9_-]{2,23}$/;
 const uidPattern = /^[a-f0-9-]{36}$/;
-const mime = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mp3: 'audio/mpeg', svg: 'image/svg+xml' };
-const staticPaths = new Map([['/', 'index.html'], ['/style.css', 'style.css'], ['/app.js', 'app.js'], ['/content.js', 'content.js'], ['/favicon.svg', 'favicon.svg'], ['/og-image.svg', 'og-image.svg']]);
+  const mime = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mp3: 'audio/mpeg', svg: 'image/svg+xml' };
+  const staticPaths = new Map([['/', 'index.html'], ['/style.css', 'style.css'], ['/app.js', 'app.js'], ['/content.js', 'content.js'], ['/favicon.svg', 'favicon.svg'], ['/og-image.svg', 'og-image.svg']]);
 for (const id of ['dawn', 'night', 'ridge']) staticPaths.set('/media/' + id + '.jpg', 'media/' + id + '.jpg');
 
 class HttpError extends Error {
@@ -28,8 +28,8 @@ function respond(res, status, data, headers = {}) {
   res.end(JSON.stringify(data));
 }
 
-function setSecurityHeaders(res, https) {
-  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  function setSecurityHeaders(res, https) {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' https://esm.sh; style-src 'self' https://esm.sh; img-src 'self' blob: data:; media-src 'self'; connect-src 'self' https://cdn.tldraw.com; font-src https://cdn.tldraw.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (https) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
