@@ -378,10 +378,8 @@ async function action(name) {
     const index = tracks.findIndex(track => track.id === state.current.track.id);
     return play(tracks[(index + (key === 'next' ? 1 : -1) + tracks.length) % tracks.length].id);
   }
-  if (key === 'more' || key === 'profile-posts' || key === 'profile-photos') return loadMore(key === 'profile-photos' ? 'photos' : 'feed');
-  if (key === 'photos') { state.photoMode = id; state.data = null; return refresh(); }
+  if (key === 'more' || key === 'profile-posts') return loadMore('feed');
   if (!state.account) return auth();
-  if (key === 'upload') return uploadDialog();
   if (key === 'logout') {
     await api('logout', {});
     state.account = null;
@@ -393,8 +391,8 @@ async function action(name) {
   if (key === 'favorite') {
     const saved = !state.account.favorites.includes(id);
     ({ account: state.account } = await api('favorites', { id, saved }));
-    flash(saved ? 'Moment saved.' : 'Moment removed from saved.');
-    if (page() !== 'photos' || state.photoMode !== 'saved') return render();
+    flash(saved ? 'Track liked.' : 'Track unliked.');
+    return render();
   }
   if (['connect', 'withdraw', 'approve', 'drop'].includes(key)) {
     await api('connect', { username: id, action: ({ connect: 'request', drop: 'remove' })[key] ?? key });
@@ -444,7 +442,6 @@ async function submit(form) {
   }
   if (kind === 'post') { await api('posts', Object.fromEntries(data)); flash('Update posted.'); }
   if (kind === 'settings') { ({ account: state.account } = await api('settings', Object.fromEntries(data))); flash('Profile saved.'); }
-  if (kind === 'upload') { await api('photos', data); dialog.close(); state.photoMode = 'all'; flash('Photo published.'); }
   return refresh();
 }
 
@@ -473,20 +470,6 @@ document.addEventListener('submit', async event => {
   } finally { busy = false; if (submitButton) submitButton.disabled = false; }
 });
 
-dialog.addEventListener('change', event => {
-  if (event.target.name !== 'photo') return;
-  const preview = dialog.querySelector('#upload-preview');
-  if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
-  const file = event.target.files[0];
-  photoObjectUrl = file && file.size <= 5 * 1024 * 1024 ? URL.createObjectURL(file) : null;
-  preview.hidden = !photoObjectUrl;
-  if (photoObjectUrl) preview.src = photoObjectUrl;
-});
-
-dialog.addEventListener('close', () => {
-  if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
-  photoObjectUrl = null;
-});
 player.addEventListener('input', event => {
   if (event.target.id === 'seek' && Number.isFinite(audio.duration)) audio.currentTime = Number(event.target.value);
 });
