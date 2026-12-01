@@ -38,11 +38,10 @@ const clock = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seco
 const names = { home: 'Home', community: 'Stream', photos: 'Moments', music: 'Tracks', account: 'Settings', billing: 'Go Pro', member: 'Profile', search: 'Search' };
 const userRoute = username => 'member/' + esc(username);
 
-const state = { account: null, payments: false, connecting: true, failure: '', data: null, error: '', current: null, search: '', photoMode: 'all' };
+const state = { account: null, payments: false, connecting: true, failure: '', data: null, error: '', current: null, search: '' };
 let epoch = 0;
 let busy = false;
 let hideToast;
-let photoObjectUrl;
 let checkoutAttempt;
 const currentRoute = () => location.hash.slice(1) || 'home';
 const page = () => currentRoute().split('/')[0];
@@ -126,12 +125,11 @@ function render() {
 
 function featured() {
   return `<section class="hero">
-    <div class="hero-copy"><span class="hero-label">${icon('wave')} Featured on Tracks</span>
+    <div class="hero-copy"><span class="hero-label">${icon('wave')} Featured Tracks</span>
       <h1>Afterglow</h1>
       <p>Warm synths and a slow pulse from Circuit Atlas.</p>
       <div class="actions">${button('Play track', 'play/afterglow', 'lime', 'play')}${link('Browse tracks', 'music', 'hero-link')}</div>
-    </div><span class="hero-album">AN OPEN WINDOW <span>·</span> CIRCUIT ATLAS</span>
-  </section>`;
+    </div></section>`;
 }
 
 function titleRow(title, action = '') {
@@ -146,7 +144,6 @@ function home() {
         ${state.data?.feed?.items.length ? state.data.feed.items.slice(0, 2).map(post).join('') :
           `<article class="panel empty"><div class="feature-icon lilac">${icon('people')}</div><div><h3>Start a conversation</h3><p>Share something with the tunecloud community.</p></div>${link('Open feed', 'community', 'secondary')}</article>`}
       </section>
-      <section>${titleRow('Moments', link('Open Moments', 'photos', 'text'))}<div class="photo-grid small-grid">${collection.map(photo => photoCard(photo, true)).join('')}</div></section>
     </div>
     <aside class="stack gap right-rail">
       <section class="panel tight">
@@ -156,7 +153,6 @@ function home() {
       <section class="panel explorer">
         <h2>Explore tunecloud</h2>
         <a href="#community"><span class="feature-icon lilac">${icon('people')}</span><span><strong>Stream</strong><small>Posts and profiles</small></span></a>
-        <a href="#photos"><span class="feature-icon sage">${icon('photo')}</span><span><strong>Moments</strong><small>Moments and collections</small></span></a>
         <a href="#music"><span class="feature-icon peach">${icon('music')}</span><span><strong>Tracks</strong><small>Tracks and previews</small></span></a>
       </section>
     </aside></div>`;
@@ -181,29 +177,6 @@ function community() {
   return heading('Stream', 'Updates from across the tunecloud community.')
     + '<div class="feed-column stack">' + composer() + (items.length ? items.map(post).join('') : '<p class="empty-note">No posts yet. New public updates will appear here.</p>')
     + (state.data?.feed?.next ? button('Load more posts', 'more', 'secondary') : '') + '</div>';
-}
-
-function photoCard(item, editorial = false) {
-  const id = editorial ? 'field-' + item.id : item.id;
-  const src = editorial ? '/media/' + item.id + '.jpg' : '/api/photo/' + id;
-  const saved = state.account?.favorites.includes(id);
-  const caption = editorial ? item.title : item.text;
-  return `<article class="photo-card">
-    <button type="button" class="photo-open" data-action="photo/${id}" aria-label="Open ${esc(caption || 'photo')}"><img src="${src}" loading="lazy" alt="${esc(editorial ? item.alt : caption || 'Member photo')}"></button>
-    <div class="photo-meta"><div><strong>${esc(caption || 'Untitled')}</strong><small>${editorial ? 'Moments' : '<a href="#' + userRoute(item.author.username) + '">@' + esc(item.author.username) + '</a>'}</small></div>
-    <div class="photo-actions">${button(icon('heart'), 'favorite/' + id, 'icon quiet' + (saved ? ' saved' : ''), '', 'aria-label="' + (saved ? 'Remove favorite' : 'Save photo') + '" aria-pressed="' + Boolean(saved) + '"')}${item.own ? button(icon('more'), 'remove/' + id, 'icon quiet', '', 'aria-label="Manage photo"') : ''}</div></div></article>`;
-}
-
-function photos() {
-  const saved = state.photoMode === 'saved';
-  const items = state.data?.feed?.items ?? [];
-  const field = saved ? collection.filter(photo => state.account?.favorites.includes('field-' + photo.id)) : collection;
-  return heading('Moments', 'Photos and moments from the community.', button('Share a moment', 'upload', 'primary', 'plus'))
-    + `<div class="tabs">${button('Discover', 'photos/all', saved ? 'plain' : 'selected')}${button('Saved photos', 'photos/saved', saved ? 'selected' : 'plain')}</div>
-    ${field.length ? '<section class="stack"><h2>' + (saved ? 'Saved from Moments' : 'Moments') + '</h2><div class="photo-grid">' + field.map(photo => photoCard(photo, true)).join('') + '</div></section>' : ''}
-    <section class="section stack"><h2>${saved ? 'Saved from the community' : 'Community photos'}</h2>
-    ${items.length ? '<div class="photo-grid">' + items.map(item => photoCard(item)).join('') + '</div>' : '<p class="empty-note">' + (saved ? 'Save a photo to find it here.' : 'Be the first to share a photo.') + '</p>'}
-    ${state.data?.feed?.next ? button('Load more photos', 'more', 'secondary') : ''}</section>`;
 }
 
 function trackRow(track, compact = false) {
@@ -282,15 +255,12 @@ function member() {
     : profile.connection ? button(profile.connection === 'approved' ? 'Disconnect' : 'Cancel request', 'withdraw/' + esc(profile.username), 'secondary')
       : button('Request connection', 'connect/' + esc(profile.username), 'primary', 'plus');
   const entries = state.data.feed?.items ?? [];
-  const pictures = state.data.photos?.items ?? [];
   return `<section class="panel member-header">${avatar(profile.name, 'large')}
     <div><h1>${esc(profile.name)}</h1><p>@${esc(profile.username)} ${profile.visibility === 'private' ? ' · Private profile' : ''}</p>
     ${profile.bio ? '<p>' + esc(profile.bio) + '</p>' : ''}</div>${action}</section>
     ${profile.visible ? '<section class="section stack"><h2>Posts</h2>' + (entries.length ? entries.map(post).join('') : '<p class="muted">No posts yet.</p>') +
-      (state.data.feed.next ? button('Load more posts', 'profile-posts', 'secondary') : '') + '</section><section class="section stack"><h2>Photos</h2>' +
-      (pictures.length ? '<div class="photo-grid">' + pictures.map(item => photoCard(item)).join('') + '</div>' : '<p class="muted">No photos yet.</p>') +
-      (state.data.photos.next ? button('Load more photos', 'profile-photos', 'secondary') : '') + '</section>'
-      : '<section class="panel section empty">' + icon('lock') + '<div><h2>Private profile</h2><p>Follow to see their posts and moments</p></div></section>'}`;
+      (state.data.feed.next ? button('Load more posts', 'profile-posts', 'secondary') : '') + '</section>'
+      : '<section class="panel section empty">' + icon('lock') + '<div><h2>Private profile</h2><p>Follow to see their posts</p></div></section>'}`;
 }
 
 function search() {
@@ -307,14 +277,13 @@ async function refresh() {
   let data = {};
   try {
     if (['home', 'community'].includes(route)) data.feed = await api('feed?kind=post');
-    if (route === 'photos') data.feed = await api('feed?kind=photo' + (state.photoMode === 'saved' ? '&saved=1' : ''));
     if (route === 'billing' && state.account) data = await api('receipts');
     if (route === 'account' && state.account) data = await api('connections');
     if (route === 'search' && state.search) data = await api('members?q=' + encodeURIComponent(state.search));
     if (route === 'member') {
       const username = encodeURIComponent(currentRoute().split('/')[1] ?? '');
       ({ member: data.member } = await api('member/' + username));
-      if (data.member.visible) [data.feed, data.photos] = await Promise.all([api('feed?kind=post&member=' + username), api('feed?kind=photo&member=' + username)]);
+      if (data.member.visible) data.feed = await api('feed?kind=post&member=' + username);
     }
   } catch (error) {
     if (version === epoch) state.error = error.message;
@@ -337,24 +306,6 @@ function auth(mode = 'login') {
     <label class="field">Password<input name="password" type="password" maxlength="128" ${create ? 'minlength="12" autocomplete="new-password" placeholder="At least 12 characters"' : 'autocomplete="current-password"'} required></label>
     <p class="error" data-error role="alert" hidden></p><button class="button primary wide">${create ? 'Create account' : 'Log in'}</button>
     </form><div class="form-end">${create ? button('Already have an account? Log in', 'login', 'text') : button('New to tunecloud? Create an account', 'signup', 'text')}</div>`);
-}
-
-function openPhoto(id) {
-  const editorial = collection.find(item => 'field-' + item.id === id);
-  const photo = editorial ?? [...(state.data?.feed?.items ?? []), ...(state.data?.photos?.items ?? [])].find(item => item.id === id);
-  if (!photo) return;
-  modal(esc(editorial ? photo.title : photo.text || 'Photo'), '<img class="full-photo" src="' + (editorial ? '/media/' + photo.id + '.jpg' : '/api/photo/' + id) + '" alt="' + esc(editorial ? photo.alt : photo.text || 'Member photo') + '">');
-}
-
-function uploadDialog() {
-  modal('Share a photo', `<form class="stack" data-form="upload">
-    <label class="field">Photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label>
-    <p class="muted">JPEG, PNG, or WebP, up to 5 MB.</p>
-    <img id="upload-preview" alt="Selected photo" hidden>
-    <label class="field">Caption<textarea name="caption" maxlength="280" rows="2"></textarea></label>
-    <p class="muted">${state.account.visibility === 'private' ? 'Visible to followers only.' : 'This moment will appear on your public profile.'}</p>
-    <p class="error" data-error role="alert" hidden></p>
-    <button class="button primary">Post moment</button></form>`);
 }
 
 function drawPlayer() {
@@ -402,9 +353,8 @@ async function loadMore(field = 'feed') {
   const previous = state.data?.[field];
   if (!previous?.next) return;
   const start = epoch;
-  const kind = field === 'photos' || page() === 'photos' ? 'photo' : 'post';
+  const kind = 'post';
   const params = new URLSearchParams({ kind, before: previous.next });
-  if (page() === 'photos' && state.photoMode === 'saved') params.set('saved', '1');
   if (page() === 'member') params.set('member', state.data.member.username);
   const next = await api('feed?' + params);
   if (start === epoch) {
@@ -420,7 +370,6 @@ async function action(name) {
   if (key === 'retry') return init();
   if (key === 'sync-account') { ({ account: state.account } = await api('session')); return refresh(); }
   if (key === 'login' || key === 'signup') return auth(key);
-  if (key === 'photo') return openPhoto(id);
   if (key === 'play') return play(id);
   if (key === 'toggle-audio') return audio.paused ? audio.play() : audio.pause();
   if (key === 'mute') { audio.muted = !audio.muted; return drawPlayer(); }

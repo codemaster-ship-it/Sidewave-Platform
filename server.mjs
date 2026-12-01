@@ -5,8 +5,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { MongoClient } from 'mongodb';
-import sharp from 'sharp';
-import { canPlay, collection, eligible, features, tracks } from './dist/content.js';
+import { canPlay, eligible, features, tracks } from './dist/content.js';
 import { billingFromEnv, makeBilling } from './billing.mjs';
 
 const derive = promisify(scrypt);
@@ -16,10 +15,9 @@ const placeholderHash = randomBytes(64);
 const sessionLife = 7 * 86400;
 const usernamePattern = /^[a-z0-9][a-z0-9_-]{2,23}$/;
 const uidPattern = /^[a-f0-9-]{36}$/;
-const photoLimit = 5 * 1024 * 1024;
-const mime = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', jpg: 'image/jpeg', mp3: 'audio/mpeg', svg: 'image/svg+xml' };
+const mime = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mp3: 'audio/mpeg', svg: 'image/svg+xml' };
 const staticPaths = new Map([['/', 'index.html'], ['/style.css', 'style.css'], ['/app.js', 'app.js'], ['/content.js', 'content.js'], ['/favicon.svg', 'favicon.svg'], ['/og-image.svg', 'og-image.svg']]);
-for (const id of ['lake', 'shore', 'ridge', 'dawn', 'night']) staticPaths.set('/media/' + id + '.jpg', 'media/' + id + '.jpg');
+for (const id of ['dawn', 'night', 'ridge']) staticPaths.set('/media/' + id + '.jpg', 'media/' + id + '.jpg');
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -38,7 +36,7 @@ function setSecurityHeaders(res, https) {
 }
 
 function checkOrigin(req, origin) {
-  if (req.headers.origin !== origin) throw new HttpError(403, 'Start this action from tunecloud.');
+  if (req.headers.origin !== origin) throw new HttpError(403, 'Start this action from picturegram.');
 }
 
 async function bodyBytes(req, maximum) {
@@ -126,23 +124,8 @@ function sendBytes(req, res, bytes, type, cache = 'no-cache') {
   res.end(req.method === 'HEAD' ? undefined : bytes);
 }
 
-async function normalizePhoto(file, size) {
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const jpeg = bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]));
-  const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  const webp = bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
-  if (!jpeg && !png && !webp) throw new HttpError(415, 'Choose a JPEG, PNG, or WebP photo.');
-  try {
-    return await sharp(bytes, { limitInputPixels: 24_000_000 })
-      .rotate().resize({ width: size, height: size, fit: 'inside', withoutEnlargement: true })
-      .flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer({ resolveWithObject: true });
-  } catch {
-    throw new HttpError(400, 'This photo could not be opened. Try a JPEG, PNG, or WebP under 24 megapixels.');
-  }
-}
-
-export async function createApp({ mongoUri, database = 'tunecloud', appOrigin = 'http://localhost:3000', stripeConfig = null }) {
-  if (!mongoUri) throw new Error('Set MONGODB_URI before starting tunecloud.');
+export async function createApp({ mongoUri, database = 'picturegram', appOrigin = 'http://localhost:3000', stripeConfig = null }) {
+  if (!mongoUri) throw new Error('Set MONGODB_URI before starting picturegram.');
   const origin = new URL(appOrigin).origin;
   const https = origin.startsWith('https:');
   if (!https && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname)) throw new Error('Use HTTPS for a deployed APP_ORIGIN.');
@@ -174,10 +157,9 @@ export async function createApp({ mongoUri, database = 'tunecloud', appOrigin = 
 
   const billing = makeBilling({ config: stripeConfig, client, accounts, orders, origin, HttpError });
   const rate = limitRequests();
-  const cookieName = https ? '__Host-tunecloud' : 'tunecloud';
+  const cookieName = https ? '__Host-picturegram' : 'picturegram';
   const cookie = (token, maxAge) => cookieName + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + maxAge + (https ? '; Secure' : '');
   let pendingHashes = 0;
-  let uploads = 0;
 
   async function currentSession(req) {
     const token = req.headers.cookie?.split(/;\s*/).find(item => item.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
@@ -246,17 +228,13 @@ export async function createApp({ mongoUri, database = 'tunecloud', appOrigin = 
 
   async function feed(params, viewer) {
     const kind = params.get('kind') ?? 'post';
-    if (!['post', 'photo'].includes(kind)) throw new HttpError(400, 'Choose posts or photos.');
+    if (kind !== 'post') throw new HttpError(400, 'Choose posts.');
     const match = { kind, ...pageCursor(params) };
     if (params.has('member')) match.authorId = (await authorFor(params.get('member')))._id;
-    if (params.has('saved')) {
-      match.kind = 'photo';
-      match._id = { $in: viewer?.favorites.filter(id => uidPattern.test(id)) ?? [] };
-    }
     const viewerId = viewer?._id ?? '';
     const rows = await entries.aggregate([
       { $match: match }, { $sort: { createdAt: -1, _id: -1 } },
-      { $project: { kind: 1, text: 1, createdAt: 1, authorId: 1, width: 1, height: 1 } },
+      { $project: { kind: 1, text: 1, createdAt: 1, authorId: 1 } },
       { $lookup: { from: 'accounts', localField: 'authorId', foreignField: '_id', as: 'author',
         pipeline: [{ $project: { username: 1, name: 1, visibility: 1 } }] } },
       { $unwind: '$author' },
@@ -270,34 +248,10 @@ export async function createApp({ mongoUri, database = 'tunecloud', appOrigin = 
     return {
       items: page.map(item => ({
         id: item._id, kind: item.kind, text: item.text, date: item.createdAt,
-        author: { username: item.author.username, name: item.author.name }, own: item.authorId === viewerId,
-        ...(item.kind === 'photo' ? { width: item.width, height: item.height } : {})
+        author: { username: item.author.username, name: item.author.name }, own: item.authorId === viewerId
       })),
       next: rows.length === 19 ? last.createdAt.getTime() + '_' + last._id : null
     };
-  }
-
-  async function uploadPhoto(req, res, account) {
-    const contentType = req.headers['content-type'] ?? '';
-    if (!contentType.startsWith('multipart/form-data;')) throw new HttpError(415, 'Choose an image to upload.');
-    if (uploads >= 4) throw new HttpError(429, 'Uploads are busy. Try again shortly.');
-    rate('upload:' + account._id, 8);
-    uploads++;
-    try {
-      const raw = await bodyBytes(req, photoLimit + 32_768);
-      let form;
-      try { form = await new Request(origin, { method: 'POST', headers: { 'Content-Type': contentType }, body: raw }).formData(); } catch {
-        throw new HttpError(400, 'The photo upload could not be read.');
-      }
-      const file = form.get('photo');
-      if (!(file instanceof File) || !file.size || file.size > photoLimit) throw new HttpError(400, 'Upload one image, up to 5 MB.');
-      const text = stringField(form.get('caption') ?? '', 280);
-      const size = eligible(planFor(account), 'studio') && account.flags.highResolution ? 1800 : 1200;
-      const { data, info } = await normalizePhoto(file, size);
-      const id = randomUUID();
-      await entries.insertOne({ _id: id, authorId: account._id, kind: 'photo', text, createdAt: new Date(), width: info.width, height: info.height, image: data });
-      return respond(res, 201, { id });
-    } finally { uploads--; }
   }
 
   async function handle(req, res) {
@@ -334,16 +288,6 @@ export async function createApp({ mongoUri, database = 'tunecloud', appOrigin = 
       return respond(res, 200, { member: { username: owner.username, name: owner.name, bio: visible ? owner.bio : null,
         visibility: owner.visibility, connection: connection?.status ?? null, own, visible } });
     }
-    if (read && path.startsWith('/api/photo/')) {
-      const id = path.slice('/api/photo/'.length);
-      if (!uidPattern.test(id)) throw new HttpError(404, 'Photo unavailable.');
-      const info = await entries.findOne({ _id: id, kind: 'photo' }, { projection: { authorId: 1 } });
-      const owner = info && await accounts.findOne({ _id: info.authorId }, { projection: { visibility: 1 } });
-      if (!await canView(owner, account)) throw new HttpError(404, 'Photo unavailable.');
-      const item = await entries.findOne({ _id: id, kind: 'photo', authorId: owner._id }, { projection: { image: 1 } });
-      if (!item) throw new HttpError(404, 'Photo unavailable.');
-      return sendBytes(req, res, item.image, 'image/jpeg', 'private, no-store');
-    }
     if (read && path.startsWith('/api/audio/')) {
       const track = tracks.find(item => item.id === path.slice('/api/audio/'.length));
       if (!track) throw new HttpError(404, 'Track unavailable.');
@@ -372,7 +316,6 @@ export async function createApp({ mongoUri, database = 'tunecloud', appOrigin = 
 
     if (req.method !== 'POST') throw new HttpError(404, 'Page not found.');
     checkOrigin(req, origin);
-    if (path === '/api/photos') return uploadPhoto(req, res, account);
     const body = await readJson(req);
 
     switch (path) {
@@ -427,14 +370,9 @@ export async function createApp({ mongoUri, database = 'tunecloud', appOrigin = 
       }
       case '/api/favorites': {
         const id = typeof body.id === 'string' && body.id;
-        if (!id || typeof body.saved !== 'boolean') throw new HttpError(400, 'Choose a photo.');
+        if (!id || typeof body.saved !== 'boolean') throw new HttpError(400, 'Choose a track.');
         if (body.saved) {
-          if (!collection.some(photo => id === 'field-' + photo.id)) {
-            if (!uidPattern.test(id)) throw new HttpError(404, 'Photo unavailable.');
-            const item = await entries.findOne({ _id: id, kind: 'photo' }, { projection: { authorId: 1 } });
-            const owner = item && await accounts.findOne({ _id: item.authorId }, { projection: { visibility: 1 } });
-            if (!await canView(owner, account)) throw new HttpError(404, 'Photo unavailable.');
-          }
+          if (!uidPattern.test(id)) throw new HttpError(404, 'Track unavailable.');
           const saved = await accounts.findOneAndUpdate({ _id: ownerId, $or: [{ 'favorites.499': { $exists: false } }, { favorites: id }] },
             { $addToSet: { favorites: id } }, { returnDocument: 'after' });
           if (!saved) throw new HttpError(409, 'Remove a favorite before saving another.');
@@ -474,7 +412,7 @@ export async function createApp({ mongoUri, database = 'tunecloud', appOrigin = 
     handle(req, res).catch(error => {
       if (res.destroyed) return;
       if (res.headersSent) { res.destroy(); return; }
-      if (!(error instanceof HttpError)) console.error('tunecloud request failed', error.name, error.code ?? '');
+      if (!(error instanceof HttpError)) console.error('picturegram request failed', error.name, error.code ?? '');
       respond(res, error instanceof HttpError ? error.status : 500, { error: error instanceof HttpError ? error.message : 'Something went wrong. Try again.' });
     });
   });
@@ -502,7 +440,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     let mongoUri = process.env.MONGODB_URI;
     if (!mongoUri) {
       if (stripeConfig) throw new Error('Set MONGODB_URI to a MongoDB replica set or Atlas to enable Stripe.');
-      const dbPath = fileURLToPath(new URL('./.sidewave-data/', import.meta.url));
+      const dbPath = fileURLToPath(new URL('./.picturegram-data/', import.meta.url));
       await mkdir(dbPath, { recursive: true, mode: 0o700 });
       const { MongoMemoryServer } = await import('mongodb-memory-server-core');
       console.log('Starting local MongoDB (the first run may download MongoDB).');

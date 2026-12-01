@@ -16,15 +16,9 @@ export const features = [
 ];
 
 export const tracks = [
-  { id: 'afterglow', title: 'Afterglow', artist: 'Circuit Atlas', album: 'An Open Window', length: 28, credits: 0, artwork: 'dawn' },
-  { id: 'night-transit', title: 'Night Transit', artist: 'Circuit Atlas', album: 'Soft Signals', length: 36, credits: 10, artwork: 'night' },
-  { id: 'glass-horizon', title: 'Glass Horizon', artist: 'Sable Current', album: 'Soft Signals', length: 34, credits: 10, artwork: 'ridge' }
-];
-
-export const collection = [
-  { id: 'lake', title: 'Still water', place: 'From the Moments collection', alt: 'A cabin and mountains reflected in a still lake' },
-  { id: 'shore', title: 'The long way home', place: 'From the Moments collection', alt: 'Boats on a calm lake surrounded by mountains' },
-  { id: 'ridge', title: 'Above the tree line', place: 'From the Moments collection', alt: 'Rocky mountains rising above a green valley' }
+  { id: 'afterglow', title: 'Afterglow', artist: 'Circuit Atlas', album: 'An Open Window', length: 170, credits: 0, artwork: 'dawn' },
+  { id: 'night-transit', title: 'Night Transit', artist: 'Circuit Atlas', album: 'Soft Signals', length: 218, credits: 10, artwork: 'night' },
+  { id: 'glass-horizon', title: 'Glass Horizon', artist: 'Sable Current', album: 'Soft Signals', length: 204, credits: 10, artwork: 'ridge' }
 ];
 
 export function eligible(plan, minimum) {
