@@ -1,4 +1,4 @@
-import { canPlay, collection, creditPacks, eligible, features, plans, tracks } from './content.js';
+import { canPlay, creditPacks, eligible, features, plans, tracks } from './content.js';
 
 const icons = {
   logo: '<path d="M22 18c0 2.2-1.8 4-4 4H6c-2.2 0-4-1.8-4-4V14c0-1.1.9-2 2-2h2c.6 0 1-.4 1-1V7c0-2.2 1.8-4 4-4s4 1.8 4 4v1c0 .6.4 1 1 1h8c2.2 0 4 1.8 4 4v4z"/><path d="M8 20v-6M11 20v-9M14 20v-4M17 20v-8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
